@@ -1,0 +1,717 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>EchoScene 听景 · 英语盲听语音打卡练习室</title>
+  <link rel="stylesheet" href="css/styles.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <!-- 顶部栏 -->
+    <header class="topbar">
+      <div class="topbar-left">
+        <div class="brand">
+          <div class="brand-mark" aria-hidden="true">
+            <span class="wave-bar"></span>
+            <span class="wave-bar"></span>
+            <span class="wave-bar"></span>
+          </div>
+          <div class="brand-text">
+            <span class="brand-name">EchoScene 听景</span>
+            <span class="brand-tag">纯听觉 · 画面感语音打卡 · 7大板块34课全题库</span>
+          </div>
+        </div>
+        <button id="btnOpenCourses" class="pill-btn course-switcher" type="button" title="总览全部板块与扩展新课程">
+          <span class="course-code-badge" id="headerCourseCode">01</span>
+          <span id="headerCourseTitle" class="course-switcher-title">一般现在时 · 第三人称单数练习</span>
+          <span class="chevron">▾</span>
+        </button>
+      </div>
+
+      <div class="topbar-right">
+        <div class="checkin-pill" title="本地每日语音打卡统计">
+          <span class="checkin-dot"></span>
+          <span>今日已练 <strong id="statTodayPracticed">0</strong> 次</span>
+          <span class="divider">·</span>
+          <span>连签 <strong id="statStreak">0</strong> 天</span>
+        </div>
+        <button id="btnOpenSync" class="icon-text-btn sync-header-btn" type="button" title="电脑与手机跨设备云同步练习记录">
+          <span class="sync-status-dot" id="headerSyncDot"></span>
+          <span>☁️</span>
+          <span id="headerSyncLabel">云同步</span>
+        </button>
+        <button id="btnOpenGuide" class="icon-text-btn" type="button">
+          <span>📖</span>
+          <span>本课指导</span>
+        </button>
+        <button id="btnOpenSettings" class="icon-text-btn" type="button">
+          <span>🎙️</span>
+          <span>语音与 AI 接口</span>
+        </button>
+      </div>
+    </header>
+
+    <!-- 协议/环境提示条（按需展示） -->
+    <div id="envBanner" class="env-banner hidden" role="status">
+      <span id="envBannerText"></span>
+      <button id="btnDismissEnvBanner" class="banner-close" type="button" aria-label="关闭提示">×</button>
+    </div>
+
+    <!-- 题目板块与课程导航舱：清晰区分三大题目板块与对应课程 -->
+    <section class="category-hub card" aria-label="题目板块与课程切换">
+      <div class="category-hub-top">
+        <div id="categoryTabs" class="category-tabs" role="tablist" aria-label="选择题目板块"></div>
+      </div>
+      <div class="category-hub-bottom">
+        <div class="category-course-header">
+          <span id="activeCategoryDesc" class="category-desc-text"></span>
+          <button id="btnOpenCoursesInline" class="link-btn" type="button">查看 34 课全景 / 导入扩展 →</button>
+        </div>
+        <div id="categoryCourseStrip" class="course-strip" aria-label="当前板块课程列表"></div>
+      </div>
+    </section>
+
+    <!-- 主工作区 -->
+    <main class="workspace">
+      <!-- 左侧：课程控制与进度清单 -->
+      <aside class="sidebar">
+        <section class="card sidebar-card">
+          <div class="sidebar-section-header">
+            <h2>练习模式</h2>
+            <span class="subtle-badge" id="engineStatusTag">原生语音</span>
+          </div>
+          <div class="mode-switch" role="tablist" aria-label="选择练习模式">
+            <button id="btnModeBlind" class="mode-tab active" type="button" role="tab" aria-selected="true">
+              <span class="mode-tab-title">盲听复述</span>
+              <span class="mode-tab-desc">无文本 · 听音转换</span>
+            </button>
+            <button id="btnModeShadow" class="mode-tab" type="button" role="tab" aria-selected="false">
+              <span class="mode-tab-title">答案跟读</span>
+              <span class="mode-tab-desc">先听对比 · 熟悉节奏</span>
+            </button>
+          </div>
+          <p class="mode-hint-text" id="modeHintText">
+            严格还原课程要求：全程隐藏文本，先听第一句，再听提示词，靠听觉完成复述。
+          </p>
+        </section>
+
+        <section class="card sidebar-card">
+          <div class="sidebar-section-header">
+            <div class="sidebar-title-stack">
+              <span id="sidebarCategoryBadge" class="category-pill theme-tense">⏱️ 板块一 · 时态与核心动词</span>
+              <h2>本课专题题库</h2>
+            </div>
+            <span class="progress-summary" id="courseProgressText">0 / 24 已掌握</span>
+          </div>
+
+          <div class="progress-track" aria-hidden="true">
+            <div id="courseProgressBar" class="progress-fill" style="width: 0%"></div>
+          </div>
+
+          <div id="groupFilterList" class="group-filters"></div>
+
+          <div class="item-grid-header">
+            <span>题目导航</span>
+            <span class="legend">
+              <i class="dot mastered"></i>掌握
+              <i class="dot missed"></i>待强化
+              <i class="dot doc"></i>原题
+            </span>
+          </div>
+          <div id="itemGrid" class="item-grid" aria-label="题目编号列表"></div>
+
+          <div class="sidebar-footer-actions">
+            <button id="btnOpenImportFromSidebar" class="ghost-btn small full-width" type="button">
+              + 扩展 / 导入新课程（17、18...）
+            </button>
+          </div>
+        </section>
+      </aside>
+
+      <!-- 右侧：沉浸式声学主舞台 -->
+      <section class="stage-column">
+        <div class="card stage-card">
+          <!-- 舞台顶部控制栏 -->
+          <div class="stage-header">
+            <div class="stage-meta">
+              <span class="category-pill small theme-tense" id="stageCategoryBadge">⏱️ 板块一</span>
+              <span class="item-counter" id="itemCounter">第 1 / 24 题</span>
+              <span class="group-pill" id="itemGroupBadge">入门示范 & 常规 -s</span>
+              <span class="doc-pill hidden" id="itemDocBadge">文档原题</span>
+            </div>
+
+            <div class="stage-quick-controls">
+              <!-- 语速快捷调节 -->
+              <div class="speed-control" title="调节播报语速">
+                <span class="control-label">语速</span>
+                <div class="speed-pills" id="speedPills">
+                  <button type="button" data-rate="0.75">0.75x</button>
+                  <button type="button" data-rate="0.92" class="active">0.9x</button>
+                  <button type="button" data-rate="1.05">1.05x</button>
+                  <button type="button" data-rate="1.2">1.2x</button>
+                </div>
+              </div>
+
+              <!-- 答题判定方式 -->
+              <div class="answer-mode-toggle" title="选择麦克风自动判定或无麦克风自检">
+                <button type="button" id="btnAnswerMic" class="toggle-chip active">🎙️ 语音判定</button>
+                <button type="button" id="btnAnswerSelf" class="toggle-chip">👂 盲听自检</button>
+              </div>
+            </div>
+          </div>
+
+          <!-- 三步盲听流程条（盲听模式显示，文案随课程动态更新） -->
+          <div id="blindStepper" class="stepper" aria-label="盲听练习三步骤">
+            <div class="step-node" data-step="1">
+              <span class="step-num">1</span>
+              <span id="stepLabel1" class="step-label">听原句（原形）</span>
+            </div>
+            <div class="step-line"></div>
+            <div class="step-node" data-step="2">
+              <span class="step-num">2</span>
+              <span id="stepLabel2" class="step-label">听三单主语</span>
+            </div>
+            <div class="step-line"></div>
+            <div class="step-node" data-step="3">
+              <span class="step-num">3</span>
+              <span id="stepLabel3" class="step-label">盲听复述变形</span>
+            </div>
+          </div>
+
+          <!-- 声学互动舞台（盲听模式） -->
+          <div id="blindStage" class="acoustic-stage">
+            <div class="scene-banner" id="sceneBanner">
+              <span class="scene-eyebrow">脑海画面联想（纯听觉无文本）</span>
+              <span class="scene-hint-chip" id="sceneHintChip">🥚 早晨 · 吃早餐鸡蛋</span>
+            </div>
+
+            <div class="orb-wrapper">
+              <div id="acousticOrb" class="acoustic-orb state-idle" role="button" tabindex="0" aria-label="点击开始盲听播报">
+                <div class="orb-ring ring-outer"></div>
+                <div class="orb-ring ring-mid"></div>
+                <div class="orb-core">
+                  <span id="orbIcon" class="orb-icon">🎧</span>
+                </div>
+              </div>
+            </div>
+
+            <div class="stage-prompt-box">
+              <h1 id="stageHeadline" class="stage-headline">准备好进入纯听觉画面了吗？</h1>
+              <p id="stageSubtext" class="stage-subtext">
+                点击下方「开始盲听」或按空格键：先听第一句，再听提示词，直接开口复述完整第二句。
+              </p>
+            </div>
+
+            <!-- 实时收音波形与口语状态 -->
+            <div id="listeningPanel" class="listening-panel hidden">
+              <div class="mic-bars" id="micBars" aria-hidden="true">
+                <span></span><span></span><span></span><span></span><span></span>
+                <span></span><span></span><span></span><span></span><span></span>
+              </div>
+              <div class="live-transcript-box">
+                <span class="live-label" id="liveLabel">正在聆听你的英文复述...</span>
+                <p id="liveTranscript" class="live-transcript">请直接开口说出完整句子</p>
+              </div>
+              <button id="btnStopListening" class="primary-btn danger" type="button">
+                完成复述并核对
+              </button>
+            </div>
+
+            <!-- 自检模式作答提示区 -->
+            <div id="selfCheckPrompt" class="self-check-prompt hidden">
+              <p id="selfCheckPromptText">请在脑海中呈现动作画面并大声说出完整第二句。</p>
+              <div class="self-check-actions">
+                <button id="btnSelfReveal" class="primary-btn" type="button">我已说完，揭晓并听答案</button>
+                <button id="btnSelfReplayPrompt" class="ghost-btn" type="button">重听第一句 + 提示</button>
+              </div>
+            </div>
+
+            <!-- 偷看文本（默认隐藏，点击后可见） -->
+            <div id="peekBox" class="peek-box hidden">
+              <div class="peek-row">
+                <span id="peekSourceLabel" class="peek-tag">第一句原句</span>
+                <span id="peekSourceText" class="peek-en"></span>
+              </div>
+              <div class="peek-row">
+                <span id="peekPromptLabel" class="peek-tag accent">提示词</span>
+                <span id="peekSubjectText" class="peek-en strong"></span>
+              </div>
+            </div>
+          </div>
+
+          <!-- 答案跟读对比舞台（文档推荐阶梯模式） -->
+          <div id="shadowStage" class="shadow-stage hidden">
+            <div class="shadow-intro">
+              <span class="shadow-badge">文档推荐入门阶梯</span>
+              <p id="shadowIntroText">先听「原句 → 标准答案」的听觉对比并大声跟读，熟悉结构与语音节奏后再切回盲听复述。</p>
+            </div>
+
+            <div class="compare-cards">
+              <div class="compare-card" id="shadowCardSource">
+                <div class="compare-card-top">
+                  <span id="shadowSourceLabel" class="compare-label">第一句 · 原句</span>
+                  <button id="btnShadowPlaySource" class="mini-play-btn" type="button">🔊 单听这句</button>
+                </div>
+                <p id="shadowSourceText" class="compare-sentence"></p>
+              </div>
+
+              <div class="compare-arrow">↓ <span id="shadowArrowLabel">切换提示</span>：<strong id="shadowSubjectTag">my mother</strong></div>
+
+              <div class="compare-card highlight" id="shadowCardTarget">
+                <div class="compare-card-top">
+                  <span id="shadowTargetLabel" class="compare-label">第二句 · 标准答案</span>
+                  <span id="shadowPhoneticBadge" class="phonetic-badge">-s /s/</span>
+                  <button id="btnShadowPlayTarget" class="mini-play-btn" type="button">🔊 单听答案</button>
+                </div>
+                <p id="shadowTargetText" class="compare-sentence"></p>
+                <p id="shadowExplanation" class="compare-explain"></p>
+              </div>
+            </div>
+
+            <div class="shadow-actions">
+              <button id="btnShadowPlayPair" class="primary-btn" type="button">▶ 连续播报对比（第一句 → 标准答案）</button>
+              <button id="btnShadowPracticeMic" class="secondary-btn" type="button">🎙️ 跟读答案句并检验</button>
+              <button id="btnBackToBlind" class="ghost-btn" type="button">切回盲听挑战 →</button>
+            </div>
+          </div>
+
+          <!-- 舞台底部主操作条 -->
+          <div class="stage-controls">
+            <div class="controls-left">
+              <button id="btnPrevItem" class="ghost-btn" type="button" title="上一题 (←)">← 上一题</button>
+              <button id="btnNextItem" class="ghost-btn" type="button" title="下一题 (→)">下一题 →</button>
+            </div>
+
+            <div class="controls-center">
+              <button id="btnStartBlind" class="primary-btn large" type="button">
+                ▶ 开始本题盲听
+              </button>
+              <button id="btnPauseThink" class="secondary-btn hidden" type="button">
+                ⏸ 暂停反刍思考
+              </button>
+              <button id="btnStartSpeakNow" class="secondary-btn hidden" type="button">
+                🎙️ 立即开口复述
+              </button>
+            </div>
+
+            <div class="controls-right">
+              <button id="btnSlowReplay" class="ghost-btn" type="button" title="以 0.75x 慢速重听本题">🐢 慢速重听</button>
+              <button id="btnPeekText" class="ghost-btn" type="button" title="仅在卡壳时查看文本提示">👁️ 提示文本</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- 核对与精准诊断卡片 -->
+        <div id="resultCard" class="card result-card hidden" aria-live="polite">
+          <div id="resultBanner" class="result-banner status-perfect">
+            <div class="result-banner-main">
+              <span id="resultIcon" class="result-icon">🎉</span>
+              <div>
+                <h3 id="resultHeadline">完美复述！核心结构非常准确</h3>
+                <p id="resultFeedback" class="result-feedback"></p>
+              </div>
+            </div>
+            <div id="resultScorePill" class="score-pill">100%</div>
+          </div>
+
+          <div class="result-body">
+            <div class="verb-spotlight">
+              <span id="resFocusLabel" class="verb-spotlight-label">核心考点变化</span>
+              <span class="verb-chip base" id="resBaseVerb">eat</span>
+              <span class="verb-arrow">→</span>
+              <span class="verb-chip target" id="resTargetVerb">eats</span>
+              <span class="phonetic-badge" id="resPhoneticTag">-s /s/</span>
+            </div>
+
+            <div class="sentence-compare-grid">
+              <div class="sentence-row">
+                <span id="resSourceRowLabel" class="row-label">第一句原句</span>
+                <p id="resSourceSentence" class="row-sentence muted"></p>
+              </div>
+              <div class="sentence-row">
+                <span id="resTargetRowLabel" class="row-label">标准答案句</span>
+                <div id="resTargetDiff" class="row-sentence word-diff-line"></div>
+              </div>
+              <div class="sentence-row" id="resSpokenRow">
+                <span class="row-label">你的口语识别</span>
+                <p id="resSpokenText" class="row-sentence spoken"></p>
+              </div>
+            </div>
+
+            <p id="resExplanation" class="result-explanation"></p>
+
+            <!-- 自检模式打卡按钮 -->
+            <div id="selfRateBar" class="self-rate-bar hidden">
+              <span id="selfRateLabel" class="self-rate-label">核对刚刚说出的句子，本题核心结构准确流畅吗？</span>
+              <div class="self-rate-btns">
+                <button id="btnSelfPass" class="primary-btn success" type="button">✅ 表达准确，标记掌握</button>
+                <button id="btnSelfMissVerb" class="secondary-btn warning" type="button">⚠️ 核心结构卡壳，加入错题强化</button>
+              </div>
+            </div>
+
+            <!-- 核对后常用动作 -->
+            <div class="result-actions">
+              <button id="btnPlayAnswerAudio" class="secondary-btn" type="button">🔊 听标准答案</button>
+              <button id="btnPlayPairCompare" class="ghost-btn" type="button">🔁 听原句 → 答案对比</button>
+              <button id="btnRetryCurrent" class="ghost-btn" type="button">🎙️ 再复述一次</button>
+              <button id="btnResultNext" class="primary-btn" type="button">下一题 →</button>
+            </div>
+          </div>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <!-- 弹窗 1：课程中心 & 按板块总览 / 导入扩展课程 -->
+  <div id="modalCourses" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="modalCoursesTitle">
+    <div class="modal-dialog wide">
+      <div class="modal-header">
+        <div>
+          <h2 id="modalCoursesTitle">16 课全景板块中心与扩展导入</h2>
+          <p id="modalCoursesSummary" class="modal-subtitle">按三大题目板块清晰管理全部内置练习课程，也支持继续导入 17、18 等新文档</p>
+        </div>
+        <button class="modal-close" data-close-modal="modalCourses" type="button" aria-label="关闭">×</button>
+      </div>
+
+      <div class="modal-tabs">
+        <button type="button" class="modal-tab active" data-course-tab="list">按板块总览课程</button>
+        <button type="button" class="modal-tab" data-course-tab="quick">快捷文本导入</button>
+        <button type="button" class="modal-tab" data-course-tab="json">标准 JSON 扩展</button>
+      </div>
+
+      <div class="modal-body">
+        <!-- Tab 1: 按板块分组的课程列表 -->
+        <div id="courseTabList" class="tab-panel active">
+          <div id="modalCategoryFilters" class="modal-cat-filters"></div>
+          <div id="courseCardList" class="course-card-list"></div>
+          <div class="future-slot-card">
+            <div class="future-slot-info">
+              <strong>想要继续扩展第 17 课及后续文档？</strong>
+              <p>点击右侧按钮，可一键载入「17. where / when 示例课程」体验扩展，或切换到「快捷文本导入」直接粘贴新文档题目。</p>
+            </div>
+            <button id="btnLoadSampleCourse" class="secondary-btn" type="button">+ 载入 17 示例课程</button>
+          </div>
+        </div>
+
+        <!-- Tab 2: 快捷文本批量导入 -->
+        <div id="courseTabQuick" class="tab-panel hidden">
+          <div class="settings-grid">
+            <div class="form-group">
+              <label for="quickCourseTitle">新课程名称</label>
+              <input id="quickCourseTitle" type="text" placeholder="例如：17. 形容词块 6 · where / when 从句" />
+            </div>
+            <div class="form-group">
+              <label for="quickCourseCategory">归属题目板块</label>
+              <select id="quickCourseCategory">
+                <option value="custom">✨ 扩展板块 · 自定义导入课程</option>
+                <option value="phonetics">🎙️ 板块一 · 发音与音变磨耳</option>
+                <option value="tense-verb">⏱️ 板块二 · 时态与核心动词</option>
+                <option value="prepositions">🧭 板块三 · 介词画面感实验室</option>
+                <option value="noun-event">📦 板块四 · 人、物与事件打包</option>
+                <option value="adj-make">🧩 板块五 · 形容词造词大法</option>
+                <option value="adj-clause">🔗 板块六 · 形容词块 · 从句</option>
+                <option value="scenarios">🌍 板块七 · 高频生活情境实战</option>
+              </select>
+            </div>
+          </div>
+          <div class="form-group">
+            <div class="label-row">
+              <label for="quickCourseText">题目列表（每行 1 题）</label>
+              <button id="btnFillQuickExample" class="link-btn" type="button">填入格式示例</button>
+            </div>
+            <p class="field-help">
+              每行格式：<code>第一句原句 | 提示词 | 第二句完整答案 | 原焦点&gt;目标焦点 | 画面提示(可选)</code>
+            </p>
+            <textarea id="quickCourseText" rows="8" placeholder="This is the town where I grew up | the city | This is the city where I grew up | the town>where I grew up | 童年长大的城市"></textarea>
+          </div>
+          <div id="quickImportError" class="form-error hidden"></div>
+          <div class="modal-footer-inline">
+            <button id="btnSubmitQuickImport" class="primary-btn" type="button">解析并添加课程</button>
+          </div>
+        </div>
+
+        <!-- Tab 3: JSON 导入与模板 -->
+        <div id="courseTabJson" class="tab-panel hidden">
+          <div class="label-row">
+            <label for="jsonCourseInput">标准课程 JSON（支持板块归属、分组、考点标签、规则说明）</label>
+            <div>
+              <button id="btnFillJsonTemplate" class="link-btn" type="button">填入 17 完整模板</button>
+              <button id="btnDownloadJsonTemplate" class="link-btn" type="button">下载 JSON 模板</button>
+            </div>
+          </div>
+          <textarea id="jsonCourseInput" rows="10" placeholder="粘贴符合 Schema 的课程 JSON..."></textarea>
+          <div id="jsonImportError" class="form-error hidden"></div>
+          <div class="modal-footer-inline">
+            <label class="ghost-btn file-upload-btn">
+              📂 从本地 .json 文件导入
+              <input id="jsonFileInput" type="file" accept=".json,application/json" hidden />
+            </label>
+            <button id="btnSubmitJsonImport" class="primary-btn" type="button">验证并导入课程</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 弹窗 2：语音引擎与 AI 接口设置 -->
+  <div id="modalSettings" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="modalSettingsTitle">
+    <div class="modal-dialog wide">
+      <div class="modal-header">
+        <div>
+          <h2 id="modalSettingsTitle">语音播报与 AI 接口设置</h2>
+          <p class="modal-subtitle">默认使用浏览器原生语音零配置开箱即用；可按需切换高质量 AI TTS / Whisper 接口</p>
+        </div>
+        <button class="modal-close" data-close-modal="modalSettings" type="button" aria-label="关闭">×</button>
+      </div>
+
+      <div class="modal-body settings-body">
+        <!-- 基础听觉偏好 -->
+        <section class="settings-group">
+          <h3>基础听觉与盲听偏好</h3>
+          <div class="settings-grid">
+            <div class="form-group">
+              <label for="settingVoiceSelect">浏览器原生英文音色</label>
+              <select id="settingVoiceSelect"></select>
+            </div>
+            <div class="form-group">
+              <label for="settingPauseMs">第一句与提示词之间的停顿：<strong id="pauseMsLabel">1.1 秒</strong></label>
+              <input id="settingPauseMs" type="range" min="500" max="2500" step="100" value="1100" />
+            </div>
+          </div>
+          <div class="checkbox-row">
+            <label class="checkbox-item">
+              <input id="settingShowSceneHint" type="checkbox" checked />
+              <span>盲听时显示极简动作画面意象（如「🥚 早晨 · 吃早餐鸡蛋」，绝不显示英文）</span>
+            </label>
+            <label class="checkbox-item">
+              <input id="settingAutoStartMic" type="checkbox" checked />
+              <span>播完提示词后自动启动麦克风收音（语音判定模式下生效）</span>
+            </label>
+          </div>
+        </section>
+
+        <!-- 双引擎配置：预留 AI 语音接口 -->
+        <section class="settings-group">
+          <div class="group-title-row">
+            <h3>语音引擎与预留 AI 接口</h3>
+            <span class="safe-badge">接口失败时自动降级回浏览器原生语音</span>
+          </div>
+
+          <div class="settings-grid">
+            <div class="form-group">
+              <label for="settingTtsProvider">朗读引擎（TTS）</label>
+              <select id="settingTtsProvider">
+                <option value="browser">浏览器原生 Web Speech API（免费 · 零配置）</option>
+                <option value="openai-compatible">OpenAI 兼容 TTS 接口（高质量 AI 语音）</option>
+                <option value="edge-tts-proxy">Edge-TTS 本地代理接口（兼容 /v1/audio/speech）</option>
+              </select>
+            </div>
+            <div class="form-group">
+              <label for="settingSttProvider">识别引擎（STT）</label>
+              <select id="settingSttProvider">
+                <option value="browser">浏览器原生语音识别（实时流式）</option>
+                <option value="openai-compatible">OpenAI Whisper 兼容接口（高精度录音转写）</option>
+              </select>
+            </div>
+          </div>
+
+          <!-- OpenAI 兼容配置区 -->
+          <div id="aiConfigFields" class="sub-panel hidden">
+            <div class="settings-grid">
+              <div class="form-group">
+                <label for="settingAiBaseUrl">API Base URL</label>
+                <input id="settingAiBaseUrl" type="text" placeholder="https://api.openai.com/v1" />
+              </div>
+              <div class="form-group">
+                <label for="settingAiApiKey">API Key（仅保存在本地浏览器）</label>
+                <input id="settingAiApiKey" type="password" placeholder="sk-..." autocomplete="off" />
+              </div>
+              <div class="form-group">
+                <label for="settingAiTtsModel">TTS 模型名</label>
+                <input id="settingAiTtsModel" type="text" placeholder="tts-1 或 gpt-4o-mini-tts" />
+              </div>
+              <div class="form-group">
+                <label for="settingAiTtsVoice">AI 播报音色</label>
+                <input id="settingAiTtsVoice" type="text" placeholder="alloy / nova / shimmer / echo" />
+              </div>
+              <div class="form-group">
+                <label for="settingAiSttModel">STT 转写模型名</label>
+                <input id="settingAiSttModel" type="text" placeholder="whisper-1" />
+              </div>
+            </div>
+          </div>
+
+          <!-- Edge-TTS 本地代理配置区 -->
+          <div id="edgeConfigFields" class="sub-panel hidden">
+            <div class="settings-grid">
+              <div class="form-group">
+                <label for="settingEdgeEndpoint">Edge-TTS 兼容端点</label>
+                <input id="settingEdgeEndpoint" type="text" placeholder="http://localhost:5050/v1/audio/speech" />
+              </div>
+              <div class="form-group">
+                <label for="settingEdgeVoice">神经音色名（Neural Voice）</label>
+                <input id="settingEdgeVoice" type="text" placeholder="en-US-AriaNeural / en-US-GuyNeural" />
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <div class="modal-footer-inline space-between">
+          <button id="btnTestSpeech" class="secondary-btn" type="button">🔊 试听当前朗读效果</button>
+          <div>
+            <button id="btnResetProgress" class="ghost-btn danger-text" type="button">重置本课进度</button>
+            <button id="btnSaveSettings" class="primary-btn" type="button">保存设置</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 弹窗 3：课程指导与语法速查 -->
+  <div id="modalGuide" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="modalGuideTitle">
+    <div class="modal-dialog wide">
+      <div class="modal-header">
+        <div>
+          <h2 id="modalGuideTitle">课程指导与语法核心速查</h2>
+          <p id="guideCourseSubtitle" class="modal-subtitle"></p>
+        </div>
+        <button class="modal-close" data-close-modal="modalGuide" type="button" aria-label="关闭">×</button>
+      </div>
+      <div class="modal-body" id="guideModalContent"></div>
+    </div>
+  </div>
+
+  <!-- 弹窗 4：跨设备云同步（GitHub 私密 Gist + 本地备份） -->
+  <div id="modalSync" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="modalSyncTitle">
+    <div class="modal-dialog wide">
+      <div class="modal-header">
+        <div>
+          <h2 id="modalSyncTitle">☁️ 电脑与手机 · 跨设备云同步</h2>
+          <p class="modal-subtitle">免费使用你的 GitHub 私密空间（Secret Gist）自动同步练习进度、打卡记录与错题本</p>
+        </div>
+        <button class="modal-close" data-close-modal="modalSync" type="button" aria-label="关闭">×</button>
+      </div>
+
+      <div class="modal-body settings-body">
+        <!-- 当前同步状态条 -->
+        <div id="syncStatusCard" class="sync-status-card state-idle">
+          <div class="sync-status-main">
+            <span class="sync-status-badge-icon" id="syncStatusIcon">☁️</span>
+            <div>
+              <strong id="syncStatusTitle">尚未开启云同步</strong>
+              <p id="syncStatusDesc">目前练习记录仅保存在当前浏览器中，按下方 3 步开启后即可在多台电脑和手机间自动同步。</p>
+            </div>
+          </div>
+          <button id="btnSyncNow" class="primary-btn hidden" type="button">🔄 立即同步</button>
+        </div>
+
+        <!-- 未绑定时的 3 步保姆级引导 -->
+        <section id="syncSetupSection" class="settings-group">
+          <h3>只需 3 步（约 20 秒，永久免费）</h3>
+          <ol class="sync-steps-list">
+            <li>
+              <div class="sync-step-body">
+                <strong>第 1 步：点下面按钮去 GitHub 生成一把「同步密钥」</strong>
+                <p>链接已帮你自动勾好 <code>gist</code> 权限，打开后直接滑到页面最底部，点绿色按钮 <strong>Generate token</strong>，再点复制按钮即可。</p>
+                <a
+                  id="linkCreateGithubToken"
+                  class="secondary-btn sync-direct-link"
+                  href="https://github.com/settings/tokens/new?scopes=gist&description=EchoScene-Sync"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                >
+                  🔗 点此直达 GitHub 生成同步密钥 ↗
+                </a>
+              </div>
+            </li>
+            <li>
+              <div class="sync-step-body">
+                <strong>第 2 步：把刚才复制的密钥粘贴到这里</strong>
+                <div class="sync-token-row">
+                  <input
+                    id="syncTokenInput"
+                    type="password"
+                    placeholder="粘贴以 ghp_ 开头的 GitHub 密钥..."
+                    autocomplete="off"
+                  />
+                  <button id="btnToggleTokenVisible" class="ghost-btn small" type="button">显示</button>
+                </div>
+                <p class="field-help">密钥仅保存在你自己的浏览器本地，不会发给任何第三方服务器。</p>
+              </div>
+            </li>
+            <li>
+              <div class="sync-step-body">
+                <strong>第 3 步：点击开启，自动云端合并</strong>
+                <div class="sync-connect-actions">
+                  <button id="btnConnectSync" class="primary-btn" type="button">☁️ 开启云同步并立即同步</button>
+                </div>
+              </div>
+            </li>
+          </ol>
+          <div id="syncErrorBox" class="form-error hidden"></div>
+        </section>
+
+        <!-- 已绑定后的管理与手机一键同步 -->
+        <section id="syncConnectedSection" class="settings-group hidden">
+          <h3>多设备同步管理</h3>
+          <div class="sync-connected-box">
+            <div class="sync-mobile-share">
+              <strong>📱 如何在手机或另一台电脑上同步？</strong>
+              <p>点击下面按钮复制「一键同步链接」，通过微信发给自己，在手机浏览器点开该链接就会自动绑定并同步，无需手动输入密钥！</p>
+              <div class="sync-share-actions">
+                <button id="btnCopyMobileSyncLink" class="secondary-btn" type="button">📋 复制手机一键同步链接</button>
+                <button id="btnCopyRawToken" class="ghost-btn" type="button">仅复制密钥</button>
+              </div>
+              <p class="field-help">安全提示：同步链接内含你的个人密钥，请仅发给自己（如微信“文件传输助手”），不要发给他人。</p>
+            </div>
+
+            <div class="checkbox-row">
+              <label class="checkbox-item">
+                <input id="settingAutoSync" type="checkbox" checked />
+                <span>自动同步：打开网页自动拉取最新记录，每次练习打卡后自动上传合并</span>
+              </label>
+            </div>
+
+            <div class="sync-disconnect-row">
+              <span id="syncGistInfo" class="field-help"></span>
+              <button id="btnDisconnectSync" class="ghost-btn danger-text small" type="button">断开云同步</button>
+            </div>
+          </div>
+        </section>
+
+        <!-- 离线双保险：本地 JSON 导出与导入 -->
+        <section class="settings-group">
+          <h3>本地文件备份（离线双保险）</h3>
+          <p class="field-help">不想用云同步时，也可以直接把全部练习记录和打卡导出成 <code>.json</code> 文件，发到另一台设备导入合并。</p>
+          <div class="sync-backup-actions">
+            <button id="btnExportBackup" class="ghost-btn" type="button">⬇️ 导出练习记录 (.json)</button>
+            <label class="ghost-btn file-upload-btn">
+              ⬆️ 导入备份并合并
+              <input id="backupFileInput" type="file" accept=".json,application/json" hidden />
+            </label>
+          </div>
+        </section>
+      </div>
+    </div>
+  </div>
+
+  <!-- 轻提示 Toast -->
+  <div id="toastContainer" class="toast-container" aria-live="polite"></div>
+
+  <!-- 按依赖顺序加载七大板块题库与核心模块，确保双击 file:// 与 http://localhost 均可零构建直接运行 -->
+  <script src="js/data/courses-phonetics.js"></script>
+  <script src="js/data/courses-tense.js"></script>
+  <script src="js/data/courses-prepositions.js"></script>
+  <script src="js/data/courses-noun-event.js"></script>
+  <script src="js/data/courses-adj-make.js"></script>
+  <script src="js/data/courses-adj-clause.js"></script>
+  <script src="js/data/courses-scenarios.js"></script>
+  <script src="js/courses.js"></script>
+  <script src="js/storage.js"></script>
+  <script src="js/cloudSync.js"></script>
+  <script src="js/speechEngine.js"></script>
+  <script src="js/evaluator.js"></script>
+  <script src="js/app.js"></script>
+</body>
+</html>

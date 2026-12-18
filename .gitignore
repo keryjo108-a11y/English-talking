@@ -1,0 +1,22 @@
+# OS / Editor
+.DS_Store
+Thumbs.db
+desktop.ini
+*.lnk
+.vscode/
+.idea/
+
+# Office temporary lock files
+~$*.docx
+~$*.xlsx
+~$*.pptx
+
+# Logs & temp
+*.log
+npm-debug.log*
+.env
+.env.local
+
+# 私人课件与文档（仅保留在本地，不上传公开仓库）
+课件资料/
+练习设置文档/
