@@ -502,7 +502,8 @@
             <div class="form-group">
               <label for="settingTtsProvider">朗读引擎（TTS）</label>
               <select id="settingTtsProvider">
-                <option value="browser">浏览器原生 Web Speech API（免费 · 零配置）</option>
+                <option value="preset-mp3">内置高清英式女声 · Sonia（全设备音色统一 · 推荐）</option>
+                <option value="browser">浏览器原生 Web Speech API（随设备系统音色变化）</option>
                 <option value="openai-compatible">OpenAI 兼容 TTS 接口（高质量 AI 语音）</option>
                 <option value="edge-tts-proxy">Edge-TTS 本地代理接口（兼容 /v1/audio/speech）</option>
               </select>
@@ -710,6 +711,7 @@
   <script src="js/courses.js"></script>
   <script src="js/storage.js"></script>
   <script src="js/cloudSync.js"></script>
+  <script src="js/audioManifest.js"></script>
   <script src="js/speechEngine.js"></script>
   <script src="js/evaluator.js"></script>
   <script src="js/app.js"></script>

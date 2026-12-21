@@ -358,7 +358,9 @@
 
     const tts = state.settings.ttsProvider;
     const stt = state.settings.sttProvider;
-    if (tts === "openai-compatible" || stt === "openai-compatible") {
+    if (tts === "preset-mp3") {
+      dom.engineStatusTag.textContent = "英音 Sonia";
+    } else if (tts === "openai-compatible" || stt === "openai-compatible") {
       dom.engineStatusTag.textContent = "AI 语音接口";
     } else if (tts === "edge-tts-proxy") {
       dom.engineStatusTag.textContent = "Edge-TTS";
@@ -1107,7 +1109,7 @@
     dom.settingShowSceneHint.checked = Boolean(s.showSceneHint);
     dom.settingAutoStartMic.checked = Boolean(s.autoStartMic);
 
-    dom.settingTtsProvider.value = s.ttsProvider || "browser";
+    dom.settingTtsProvider.value = s.ttsProvider || "preset-mp3";
     dom.settingSttProvider.value = s.sttProvider || "browser";
     dom.settingAiBaseUrl.value = s.aiBaseUrl || "https://api.openai.com/v1";
     dom.settingAiApiKey.value = s.aiApiKey || "";

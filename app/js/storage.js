@@ -38,9 +38,10 @@ window.EchoStorage = (function () {
     showSceneHint: true,            // 盲听时是否显示极简画面感意象（非英文文本）
     autoStartMic: true,             // 听完三单主语后是否自动开始收音（若选择麦克风模式）
     answerMode: "mic",              // "mic" (麦克风自动判定) | "self" (纯盲听自检)
-    // 双引擎语音配置（浏览器原生 + 预留 AI 语音接口）
-    ttsProvider: "browser",         // "browser" | "openai-compatible" | "edge-tts-proxy"
+    // 双引擎语音配置（默认内置英式高清女声 Sonia，全设备统一音色 + 预留 AI 语音接口）
+    ttsProvider: "preset-mp3",      // "preset-mp3" | "browser" | "openai-compatible" | "edge-tts-proxy"
     sttProvider: "browser",         // "browser" | "openai-compatible"
+    presetAudioMigrated: true,
     aiBaseUrl: "https://api.openai.com/v1",
     aiApiKey: "",
     aiTtsModel: "tts-1",
@@ -61,7 +62,14 @@ window.EchoStorage = (function () {
 
   function getSettings() {
     const saved = safeParse(localStorage.getItem(KEYS.SETTINGS), {});
-    return Object.assign({}, DEFAULT_SETTINGS, saved);
+    const merged = Object.assign({}, DEFAULT_SETTINGS, saved);
+    // 老版本升级到内置 Sonia 高清音色时，若原本使用的是默认浏览器语音，自动切换一次
+    if (!saved.presetAudioMigrated && saved.ttsProvider === "browser") {
+      merged.ttsProvider = "preset-mp3";
+      merged.presetAudioMigrated = true;
+      localStorage.setItem(KEYS.SETTINGS, JSON.stringify(merged));
+    }
+    return merged;
   }
 
   function saveSettings(partial) {

@@ -191,13 +191,27 @@ window.EchoSpeech = (function () {
     return url;
   }
 
-  function playAudioUrl(url, currentSeq) {
+  function lookupPresetAudioUrl(text) {
+    const manifest = window.EchoAudioManifest;
+    if (!manifest || !manifest.map) return "";
+    const key = String(text || "").trim();
+    const fname = manifest.map[key];
+    if (!fname) return "";
+    return `${manifest.basePath || "audio/sonia/"}${fname}`;
+  }
+
+  function playAudioUrl(url, currentSeq, rate) {
     return new Promise((resolve, reject) => {
       if (currentSeq !== speakSeq) {
         resolve({ cancelled: true });
         return;
       }
       const audio = new Audio(url);
+      const playbackRate = Math.min(1.5, Math.max(0.5, Number(rate) || 1.0));
+      audio.playbackRate = playbackRate;
+      if ("preservesPitch" in audio) audio.preservesPitch = true;
+      if ("mozPreservesPitch" in audio) audio.mozPreservesPitch = true;
+      if ("webkitPreservesPitch" in audio) audio.webkitPreservesPitch = true;
       activeAudio = audio;
       audio.onended = () => {
         if (activeAudio === audio) activeAudio = null;
@@ -215,18 +229,33 @@ window.EchoSpeech = (function () {
   }
 
   /**
-   * 统一朗读入口：根据用户配置选择浏览器原生或外部 AI TTS，失败自动优雅降级
+   * 统一朗读入口：优先使用内置高清英式女声（全设备一致），也支持浏览器原生或外部 AI TTS，失败自动优雅降级
    */
   async function speak(text, settings, onFallbackNotice) {
     stopSpeaking();
     const currentSeq = speakSeq;
-    const provider = settings.ttsProvider || "browser";
+    const provider = settings.ttsProvider || "preset-mp3";
+
+    if (provider === "preset-mp3") {
+      const presetUrl = lookupPresetAudioUrl(text);
+      if (presetUrl) {
+        try {
+          const result = await playAudioUrl(presetUrl, currentSeq, settings.rate || 0.92);
+          return Object.assign({ provider: "preset-mp3" }, result);
+        } catch (err) {
+          // 离线/加载失败时静默回退浏览器原生语音，不中断练习
+          return speakWithBrowser(text, settings, currentSeq);
+        }
+      }
+      // 自定义扩展课程未预生成 MP3 时无缝回退浏览器原生语音
+      return speakWithBrowser(text, settings, currentSeq);
+    }
 
     if (provider === "openai-compatible" || provider === "edge-tts-proxy") {
       try {
         const url = await fetchRemoteTtsBlobUrl(text, settings);
         if (currentSeq !== speakSeq) return { cancelled: true, provider };
-        const result = await playAudioUrl(url, currentSeq);
+        const result = await playAudioUrl(url, currentSeq, 1.0);
         return Object.assign({ provider }, result);
       } catch (err) {
         if (typeof onFallbackNotice === "function") {
