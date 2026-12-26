@@ -1278,7 +1278,15 @@
     dom.btnPauseThink.addEventListener("click", () => togglePauseThink());
     dom.btnStartSpeakNow.addEventListener("click", () => beginMicRecording());
     dom.btnStopListening.addEventListener("click", () => {
-      if (state.activeListener) state.activeListener.stop();
+      if (state.activeListener) {
+        state.activeListener.stop();
+      } else if (state.blindPhase === "listening") {
+        Speech.stopListening();
+        updateMicBars(0);
+        state.blindPhase = "waiting_answer";
+        renderStage();
+        showToast("已结束收音，未收到浏览器语音转写结果，可重试或切换「盲听自检」。", 4000);
+      }
     });
 
     dom.btnSlowReplay.addEventListener("click", () => {

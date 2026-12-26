@@ -474,7 +474,31 @@ window.EchoSpeech = (function () {
     let finalTranscript = "";
     let latestInterim = "";
     let manualStop = false;
+    let finished = false;
     let silenceTimer = null;
+    let stopFallbackTimer = null;
+
+    const finalize = (forceErrorMsg) => {
+      if (finished) return;
+      finished = true;
+      clearTimeout(silenceTimer);
+      clearTimeout(stopFallbackTimer);
+      stopAudioMeter();
+      if (activeRecognition === recognition) activeRecognition = null;
+      const output = [finalTranscript, latestInterim].filter(Boolean).join(" ").trim();
+      if (onStateChange) onStateChange("idle");
+      if (output) {
+        if (onFinal) onFinal(output);
+      } else if (onError) {
+        onError(
+          forceErrorMsg ||
+            (mobile
+              ? "未识别到语音内容（部分手机自带浏览器不支持网页语音识别，建议切换右上角「👂 盲听自检」直接核对答案）。"
+              : "未识别到语音内容，请再试一次。"),
+          "empty"
+        );
+      }
+    };
 
     const resetSilenceTimer = () => {
       clearTimeout(silenceTimer);
@@ -485,6 +509,7 @@ window.EchoSpeech = (function () {
           try {
             recognition.stop();
           } catch {}
+          stopFallbackTimer = setTimeout(() => finalize(), 650);
         }
       }, 2200);
     };
@@ -512,11 +537,18 @@ window.EchoSpeech = (function () {
     };
 
     recognition.onerror = (event) => {
-      clearTimeout(silenceTimer);
-      stopAudioMeter();
-      activeRecognition = null;
+      if (finished) return;
       const code = event ? event.error : "unknown";
-      if (code === "aborted" && manualStop) return;
+      if (code === "aborted" && manualStop) {
+        finalize();
+        return;
+      }
+      finished = true;
+      clearTimeout(silenceTimer);
+      clearTimeout(stopFallbackTimer);
+      stopAudioMeter();
+      if (activeRecognition === recognition) activeRecognition = null;
+      if (onStateChange) onStateChange("idle");
       let friendly = `语音识别异常（${code}）`;
       if (code === "not-allowed") {
         if (window.location.protocol === "file:") {
@@ -524,41 +556,33 @@ window.EchoSpeech = (function () {
             "直接双击打开文件时浏览器可能会拦截麦克风，请运行「启动语音练习工具.bat」通过本地服务访问，或使用盲听自检模式。";
         } else if (mobile) {
           friendly =
-            "手机端麦克风调用被拦截：请确认①手机系统设置已授予 Chrome 麦克风权限，②点击「直接开口复述」按钮手动触发开麦。";
+            "手机端麦克风调用被拦截：请确认①手机系统设置已授予浏览器麦克风权限，②点击「直接开口复述」按钮手动触发开麦。";
         } else {
           friendly = "麦克风权限被拒绝，请在浏览器地址栏允许麦克风权限。";
         }
       } else if (code === "service-not-allowed") {
         friendly = mobile
-          ? "手机 Chrome 语音识别服务未开启或被系统禁用（Android 依赖 Google 语音服务）。请检查系统语音服务，或切换「盲听自检模式」/ 配置 AI Whisper 接口。"
+          ? "当前手机浏览器语音识别服务未开启或受限，建议直接切换「👂 盲听自检」或配置 AI Whisper 接口。"
           : "浏览器语音识别服务被禁止，请切换「盲听自检模式」或配置 AI Whisper 接口。";
       } else if (code === "audio-capture") {
-        friendly = "未能采集到麦克风音频（可能被其他应用占用或系统未授予 Chrome 麦克风权限）。";
+        friendly = "未能采集到麦克风音频（可能被其他应用占用或系统未授予浏览器麦克风权限）。";
       } else if (code === "no-speech") {
         friendly = "未检测到声音，请靠近麦克风重试，或点击重听再说一次。";
       } else if (code === "network") {
-        friendly = "浏览器语音识别服务连接失败（国内手机直连 Google 语音服务常受限，建议切换「盲听自检模式」或在设置中配置 AI Whisper 接口）。";
+        friendly = "浏览器语音识别服务连接失败（国内手机直连 Google 语音服务常受限，建议切换「👂 盲听自检」或在设置中配置 AI Whisper 接口）。";
       }
       if (onError) onError(friendly, code);
     };
 
     recognition.onend = () => {
-      clearTimeout(silenceTimer);
-      stopAudioMeter();
-      activeRecognition = null;
-      const output = [finalTranscript, latestInterim].filter(Boolean).join(" ").trim();
-      if (onStateChange) onStateChange("idle");
-      if (output) {
-        if (onFinal) onFinal(output);
-      } else if (manualStop) {
-        if (onError) onError("未识别到语音内容，请再试一次。", "empty");
-      }
+      finalize();
     };
 
     activeRecognition = recognition;
     try {
       recognition.start();
     } catch (err) {
+      finished = true;
       stopAudioMeter();
       activeRecognition = null;
       if (onError) onError(`无法启动麦克风：${err.message}`);
@@ -568,9 +592,21 @@ window.EchoSpeech = (function () {
       stop: () => {
         manualStop = true;
         clearTimeout(silenceTimer);
+        if (finished) return;
         try {
           recognition.stop();
         } catch {}
+        // 关键兜底：部分手机自带浏览器调用 stop() 后永远不触发 onend，600ms 后强制结束并核对或友好提示
+        clearTimeout(stopFallbackTimer);
+        stopFallbackTimer = setTimeout(() => {
+          if (finished) return;
+          try {
+            recognition.abort();
+          } catch {}
+          finalize(
+            "当前手机自带浏览器未返回语音识别文本。建议点击右上角「👂 盲听自检」直接核对答案，或在设置中配置 AI Whisper 接口。"
+          );
+        }, 600);
       }
     };
   }
