@@ -16,12 +16,19 @@ window.EchoSpeech = (function () {
   let analyser = null;
   let meterRaf = null;
   let speakSeq = 0;
+  let lastCancelAt = 0;
+  const utterancePool = new Set();
 
   // 内存音频缓存（减少外部 AI TTS 重复计费与延迟）
   const audioCache = new Map();
 
   function getSpeechRecognitionCtor() {
     return window.SpeechRecognition || window.webkitSpeechRecognition || null;
+  }
+
+  function isMobileBrowser() {
+    if (typeof navigator === "undefined") return false;
+    return /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent || "");
   }
 
   function getCapabilities() {
@@ -32,16 +39,19 @@ window.EchoSpeech = (function () {
       Boolean(navigator.mediaDevices && navigator.mediaDevices.getUserMedia) &&
       typeof window.MediaRecorder !== "undefined";
     const isFileProtocol = window.location.protocol === "file:";
+    const isSecure = typeof window.isSecureContext === "boolean" ? window.isSecureContext : !isFileProtocol;
     return {
       hasTTS,
       hasBrowserSTT,
       hasMediaRecorder,
-      isFileProtocol
+      isFileProtocol,
+      isSecure,
+      isMobile: isMobileBrowser()
     };
   }
 
   /**
-   * 获取可用的英文浏览器音色，并按自然度优先排序
+   * 获取可用的英文浏览器音色：优先本地离线稳定音色（避免国内网络下云端音色静音卡死）
    */
   function getEnglishVoices() {
     if (typeof window.speechSynthesis === "undefined") return [];
@@ -50,21 +60,45 @@ window.EchoSpeech = (function () {
     const scoreVoice = (v) => {
       const name = (v.name || "").toLowerCase();
       let s = 0;
-      if (name.includes("natural")) s += 40;
-      if (name.includes("aria") || name.includes("jenny") || name.includes("guy")) s += 35;
-      if (name.includes("google us english")) s += 30;
-      if (name.includes("google uk english")) s += 25;
-      if (name.includes("samantha") || name.includes("alex")) s += 25;
-      if (name.includes("zira") || name.includes("david")) s += 15;
+      if (v.localService) s += 100;
+      if (name.includes("samantha") || name.includes("alex")) s += 35;
+      if (name.includes("zira") || name.includes("aria") || name.includes("jenny")) s += 28;
+      if (name.includes("david") || name.includes("mark") || name.includes("guy")) s += 24;
+      if (name.includes("natural") && !name.includes("online")) s += 20;
+      if (name.includes("google us english")) s += 18;
+      if (name.includes("google uk english")) s += 14;
       if (/en[-_]us/i.test(v.lang)) s += 10;
       return s;
     };
     return english.sort((a, b) => scoreVoice(b) - scoreVoice(a));
   }
 
-  function pickVoice(voiceName) {
+  function waitForVoicesReady(timeoutMs = 450) {
+    if (typeof window.speechSynthesis === "undefined") return Promise.resolve([]);
+    const existing = getEnglishVoices();
+    if (existing.length > 0) return Promise.resolve(existing);
+    return new Promise((resolve) => {
+      let done = false;
+      const finish = () => {
+        if (done) return;
+        done = true;
+        clearTimeout(timer);
+        resolve(getEnglishVoices());
+      };
+      const timer = setTimeout(finish, timeoutMs);
+      try {
+        window.speechSynthesis.addEventListener("voiceschanged", finish, { once: true });
+      } catch {}
+    });
+  }
+
+  function pickVoice(voiceName, preferLocalOnly = false) {
     const voices = getEnglishVoices();
     if (!voices.length) return null;
+    if (preferLocalOnly) {
+      const localVoice = voices.find((v) => v.localService);
+      return localVoice || voices[0];
+    }
     if (voiceName) {
       const exact = voices.find((v) => v.name === voiceName);
       if (exact) return exact;
@@ -76,10 +110,15 @@ window.EchoSpeech = (function () {
     speakSeq += 1;
     if (typeof window.speechSynthesis !== "undefined") {
       try {
-        window.speechSynthesis.cancel();
+        const synth = window.speechSynthesis;
+        if (synth.speaking || synth.pending || synth.paused) {
+          synth.cancel();
+          lastCancelAt = Date.now();
+        }
       } catch {}
     }
     activeUtterance = null;
+    utterancePool.clear();
     if (activeAudio) {
       try {
         activeAudio.pause();
@@ -89,18 +128,26 @@ window.EchoSpeech = (function () {
     }
   }
 
-  function speakWithBrowser(text, settings, currentSeq) {
-    return new Promise((resolve, reject) => {
-      if (typeof window.speechSynthesis === "undefined") {
-        reject(new Error("当前浏览器不支持语音合成（Web Speech API）。"));
-        return;
+  async function speakWithBrowser(text, settings, currentSeq, forceLocal = false) {
+    if (typeof window.speechSynthesis === "undefined") {
+      throw new Error("当前浏览器不支持语音合成（Web Speech API）。");
+    }
+    await waitForVoicesReady(450);
+    if (currentSeq !== speakSeq) {
+      return { provider: "browser", cancelled: true };
+    }
+    const elapsedSinceCancel = Date.now() - lastCancelAt;
+    if (elapsedSinceCancel < 70) {
+      await new Promise((r) => setTimeout(r, 70 - elapsedSinceCancel));
+      if (currentSeq !== speakSeq) {
+        return { provider: "browser", cancelled: true };
       }
-      try {
-        window.speechSynthesis.cancel();
-      } catch {}
+    }
 
+    return new Promise((resolve, reject) => {
+      const synth = window.speechSynthesis;
       const utter = new SpeechSynthesisUtterance(text);
-      const voice = pickVoice(settings.voiceName);
+      const voice = pickVoice(settings.voiceName, forceLocal);
       if (voice) {
         utter.voice = voice;
         utter.lang = voice.lang;
@@ -112,32 +159,73 @@ window.EchoSpeech = (function () {
       utter.volume = 1.0;
 
       let settled = false;
+      let started = false;
+
+      const cleanup = () => {
+        clearTimeout(safetyTimer);
+        clearTimeout(startWatchdog);
+        utterancePool.delete(utter);
+        if (activeUtterance === utter) activeUtterance = null;
+      };
+
       const done = (ok, err) => {
         if (settled) return;
         settled = true;
-        clearTimeout(safetyTimer);
-        if (activeUtterance === utter) activeUtterance = null;
+        cleanup();
         if (ok) resolve({ provider: "browser", cancelled: currentSeq !== speakSeq });
         else reject(err);
       };
 
-      // 防止某些浏览器环境下 onend 丢失导致流程挂死
+      const startWatchdog = setTimeout(() => {
+        if (settled || started || currentSeq !== speakSeq) return;
+        if (!forceLocal && voice && !voice.localService) {
+          settled = true;
+          cleanup();
+          try {
+            synth.cancel();
+            lastCancelAt = Date.now();
+          } catch {}
+          speakWithBrowser(text, settings, currentSeq, true).then(resolve, reject);
+        } else {
+          try {
+            if (synth.paused) synth.resume();
+          } catch {}
+        }
+      }, 1600);
+
       const estimatedMs = Math.max(4500, Math.round((text.length * 140) / utter.rate) + 3500);
       const safetyTimer = setTimeout(() => {
         done(true);
       }, estimatedMs);
 
+      utter.onstart = () => {
+        started = true;
+        clearTimeout(startWatchdog);
+      };
       utter.onend = () => done(true);
       utter.onerror = (ev) => {
-        if (ev && (ev.error === "interrupted" || ev.error === "canceled")) {
+        const errCode = ev ? ev.error : "unknown";
+        if (errCode === "interrupted" || errCode === "canceled") {
           done(true);
+        } else if (!forceLocal && voice && !voice.localService) {
+          settled = true;
+          cleanup();
+          try {
+            synth.cancel();
+            lastCancelAt = Date.now();
+          } catch {}
+          speakWithBrowser(text, settings, currentSeq, true).then(resolve, reject);
         } else {
-          done(false, new Error(`浏览器朗读失败：${ev ? ev.error : "unknown"}`));
+          done(false, new Error(`浏览器朗读失败：${errCode}`));
         }
       };
 
       activeUtterance = utter;
-      window.speechSynthesis.speak(utter);
+      utterancePool.add(utter);
+      try {
+        if (synth.paused) synth.resume();
+      } catch {}
+      synth.speak(utter);
     });
   }
 
@@ -359,18 +447,28 @@ window.EchoSpeech = (function () {
     const Ctor = getSpeechRecognitionCtor();
     if (!Ctor) {
       const msg =
-        "当前浏览器不支持内置语音识别（推荐使用 Edge / Chrome 并通过本地服务打开），您可切换至「盲听自检模式」。";
-      if (onError) onError(msg);
+        "当前浏览器不支持内置语音识别（推荐使用 Chrome / Edge），您可切换至「盲听自检模式」。";
+      if (onError) onError(msg, "unsupported");
       return { stop: () => {} };
     }
 
-    // 尽量同时开启音量计让声纹更灵动（不阻塞识别）
-    startAudioMeter(onLevel).catch(() => {});
+    if (typeof window.isSecureContext === "boolean" && !window.isSecureContext) {
+      const msg =
+        "当前不是安全连接（HTTPS / localhost），手机浏览器会强制拦截麦克风。请通过 HTTPS 网址打开，或切换至「盲听自检模式」。";
+      if (onError) onError(msg, "insecure-context");
+      return { stop: () => {} };
+    }
+
+    const mobile = isMobileBrowser();
+    // 手机端麦克风硬件独占，避免 getUserMedia 音量计抢占 SpeechRecognition 导致授权/采集失败
+    if (!mobile) {
+      startAudioMeter(onLevel).catch(() => {});
+    }
 
     const recognition = new Ctor();
     recognition.lang = "en-US";
     recognition.interimResults = true;
-    recognition.continuous = true;
+    recognition.continuous = !mobile;
     recognition.maxAlternatives = 3;
 
     let finalTranscript = "";
@@ -420,15 +518,26 @@ window.EchoSpeech = (function () {
       const code = event ? event.error : "unknown";
       if (code === "aborted" && manualStop) return;
       let friendly = `语音识别异常（${code}）`;
-      if (code === "not-allowed" || code === "service-not-allowed") {
-        friendly =
-          window.location.protocol === "file:"
-            ? "直接双击打开文件时浏览器可能会拦截麦克风，请运行「启动语音练习工具.bat」通过本地服务访问，或使用盲听自检模式。"
-            : "麦克风权限被拒绝，请在浏览器地址栏允许麦克风权限。";
+      if (code === "not-allowed") {
+        if (window.location.protocol === "file:") {
+          friendly =
+            "直接双击打开文件时浏览器可能会拦截麦克风，请运行「启动语音练习工具.bat」通过本地服务访问，或使用盲听自检模式。";
+        } else if (mobile) {
+          friendly =
+            "手机端麦克风调用被拦截：请确认①手机系统设置已授予 Chrome 麦克风权限，②点击「直接开口复述」按钮手动触发开麦。";
+        } else {
+          friendly = "麦克风权限被拒绝，请在浏览器地址栏允许麦克风权限。";
+        }
+      } else if (code === "service-not-allowed") {
+        friendly = mobile
+          ? "手机 Chrome 语音识别服务未开启或被系统禁用（Android 依赖 Google 语音服务）。请检查系统语音服务，或切换「盲听自检模式」/ 配置 AI Whisper 接口。"
+          : "浏览器语音识别服务被禁止，请切换「盲听自检模式」或配置 AI Whisper 接口。";
+      } else if (code === "audio-capture") {
+        friendly = "未能采集到麦克风音频（可能被其他应用占用或系统未授予 Chrome 麦克风权限）。";
       } else if (code === "no-speech") {
         friendly = "未检测到声音，请靠近麦克风重试，或点击重听再说一次。";
       } else if (code === "network") {
-        friendly = "浏览器语音识别服务连接失败（网络受限时可切换为「盲听自检模式」或配置 AI Whisper 接口）。";
+        friendly = "浏览器语音识别服务连接失败（国内手机直连 Google 语音服务常受限，建议切换「盲听自检模式」或在设置中配置 AI Whisper 接口）。";
       }
       if (onError) onError(friendly, code);
     };

@@ -828,8 +828,9 @@
     }
     if (token !== state.flowToken) return;
 
-    // Step 3: 进入复述作答阶段
-    if (state.settings.answerMode === "mic" && state.settings.autoStartMic) {
+    // Step 3: 进入复述作答阶段（手机端避免脱离点击手势自动开麦被 Chrome 拦截，改为点击按钮触发）
+    const isMobile = Speech.getCapabilities().isMobile;
+    if (state.settings.answerMode === "mic" && state.settings.autoStartMic && !isMobile) {
       beginMicRecording();
     } else {
       state.blindPhase = "waiting_answer";
@@ -1086,7 +1087,8 @@
     voices.forEach((v) => {
       const opt = document.createElement("option");
       opt.value = v.name;
-      opt.textContent = `${v.name} (${v.lang})`;
+      const tag = v.localService ? "本地稳定" : "在线";
+      opt.textContent = `[${tag}] ${v.name} (${v.lang})`;
       dom.settingVoiceSelect.appendChild(opt);
     });
     dom.settingVoiceSelect.value = state.settings.voiceName || "";
