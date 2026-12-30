@@ -619,7 +619,16 @@ window.EchoSpeech = (function () {
     }
 
     const chunks = [];
-    const mimeType = MediaRecorder.isTypeSupported("audio/webm") ? "audio/webm" : "";
+    const candidateMimes = [
+      "audio/webm;codecs=opus",
+      "audio/webm",
+      "audio/mp4",
+      "audio/ogg;codecs=opus"
+    ];
+    const mimeType =
+      typeof MediaRecorder.isTypeSupported === "function"
+        ? candidateMimes.find((m) => MediaRecorder.isTypeSupported(m)) || ""
+        : "";
     const recorder = mimeType ? new MediaRecorder(stream, { mimeType }) : new MediaRecorder(stream);
     activeMediaRecorder = recorder;
 
@@ -636,9 +645,11 @@ window.EchoSpeech = (function () {
       }
       if (onStateChange) onStateChange("transcribing");
       try {
-        const blob = new Blob(chunks, { type: mimeType || "audio/webm" });
+        const actualMime = recorder.mimeType || mimeType || "audio/webm";
+        const ext = actualMime.includes("mp4") ? "m4a" : actualMime.includes("ogg") ? "ogg" : "webm";
+        const blob = new Blob(chunks, { type: actualMime });
         const form = new FormData();
-        form.append("file", blob, "speech.webm");
+        form.append("file", blob, `speech.${ext}`);
         form.append("model", settings.aiSttModel || "whisper-1");
         form.append("language", "en");
 
@@ -653,7 +664,8 @@ window.EchoSpeech = (function () {
           body: form
         });
         if (!res.ok) {
-          throw new Error(`Whisper 接口错误 ${res.status}`);
+          const errText = await res.text().catch(() => "");
+          throw new Error(`Whisper 接口错误 ${res.status}${errText ? `: ${errText.slice(0, 100)}` : ""}`);
         }
         const data = await res.json();
         if (onStateChange) onStateChange("idle");
