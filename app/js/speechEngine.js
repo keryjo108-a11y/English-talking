@@ -363,7 +363,14 @@ window.EchoSpeech = (function () {
     stopAudioMeter();
     if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) return null;
     try {
-      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      const stream = await navigator.mediaDevices.getUserMedia({
+        audio: {
+          channelCount: 1,
+          sampleRate: 16000,
+          echoCancellation: true,
+          noiseSuppression: true
+        }
+      });
       activeStream = stream;
       const AudioCtx = window.AudioContext || window.webkitAudioContext;
       if (AudioCtx) {
@@ -629,7 +636,15 @@ window.EchoSpeech = (function () {
       typeof MediaRecorder.isTypeSupported === "function"
         ? candidateMimes.find((m) => MediaRecorder.isTypeSupported(m)) || ""
         : "";
-    const recorder = mimeType ? new MediaRecorder(stream, { mimeType }) : new MediaRecorder(stream);
+    const recorderOptions = mimeType
+      ? { mimeType, audioBitsPerSecond: 32000 }
+      : { audioBitsPerSecond: 32000 };
+    let recorder;
+    try {
+      recorder = new MediaRecorder(stream, recorderOptions);
+    } catch {
+      recorder = mimeType ? new MediaRecorder(stream, { mimeType }) : new MediaRecorder(stream);
+    }
     activeMediaRecorder = recorder;
 
     recorder.ondataavailable = (e) => {
@@ -665,7 +680,7 @@ window.EchoSpeech = (function () {
         });
         if (!res.ok) {
           const errText = await res.text().catch(() => "");
-          throw new Error(`Whisper 接口错误 ${res.status}${errText ? `: ${errText.slice(0, 100)}` : ""}`);
+          throw new Error(`Whisper 接口错误 ${res.status}${errText ? `: ${errText.slice(0, 260)}` : ""}`);
         }
         const data = await res.json();
         if (onStateChange) onStateChange("idle");
