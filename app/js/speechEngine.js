@@ -618,6 +618,74 @@ window.EchoSpeech = (function () {
     };
   }
 
+  /**
+   * 将任意浏览器录制的音频 Blob 解码并重采样为标准 16kHz 单声道 WAV：
+   * 彻底修复 Android Chrome MediaRecorder 录制 webm 缺失/错乱时间戳导致 Groq 误判为数千秒（413 ASPD 超限）的问题
+   */
+  async function convertBlobToWav16k(blob) {
+    const AudioCtx = window.AudioContext || window.webkitAudioContext;
+    if (!AudioCtx) return null;
+    const arrayBuf = await blob.arrayBuffer();
+    const decodeCtx = new AudioCtx();
+    let audioBuffer;
+    try {
+      audioBuffer = await decodeCtx.decodeAudioData(arrayBuf.slice(0));
+    } finally {
+      try {
+        await decodeCtx.close();
+      } catch {}
+    }
+    if (!audioBuffer || !audioBuffer.length) return null;
+
+    const targetRate = 16000;
+    const srcRate = audioBuffer.sampleRate;
+    const srcData = audioBuffer.getChannelData(0);
+    const outLength = Math.max(1, Math.round((srcData.length * targetRate) / srcRate));
+    const samples = new Float32Array(outLength);
+
+    if (srcRate === targetRate) {
+      samples.set(srcData);
+    } else {
+      const ratio = srcRate / targetRate;
+      for (let i = 0; i < outLength; i++) {
+        const idx = i * ratio;
+        const i0 = Math.floor(idx);
+        const i1 = Math.min(srcData.length - 1, i0 + 1);
+        const frac = idx - i0;
+        samples[i] = srcData[i0] * (1 - frac) + srcData[i1] * frac;
+      }
+    }
+
+    const dataSize = samples.length * 2;
+    const buffer = new ArrayBuffer(44 + dataSize);
+    const view = new DataView(buffer);
+    const writeStr = (offset, str) => {
+      for (let i = 0; i < str.length; i++) view.setUint8(offset + i, str.charCodeAt(i));
+    };
+
+    writeStr(0, "RIFF");
+    view.setUint32(4, 36 + dataSize, true);
+    writeStr(8, "WAVE");
+    writeStr(12, "fmt ");
+    view.setUint32(16, 16, true);         // PCM chunk size
+    view.setUint16(20, 1, true);          // PCM format
+    view.setUint16(22, 1, true);          // mono
+    view.setUint32(24, targetRate, true); // sampleRate
+    view.setUint32(28, targetRate * 2, true); // byteRate
+    view.setUint16(32, 2, true);          // blockAlign
+    view.setUint16(34, 16, true);         // bitsPerSample
+    writeStr(36, "data");
+    view.setUint32(40, dataSize, true);
+
+    let offset = 44;
+    for (let i = 0; i < samples.length; i++, offset += 2) {
+      const s = Math.max(-1, Math.min(1, samples[i]));
+      view.setInt16(offset, s < 0 ? s * 0x8000 : s * 0x7fff, true);
+    }
+
+    return new Blob([buffer], { type: "audio/wav" });
+  }
+
   async function startWhisperListening(settings, { onFinal, onError, onLevel, onStateChange }) {
     const stream = await startAudioMeter(onLevel);
     if (!stream) {
@@ -661,11 +729,21 @@ window.EchoSpeech = (function () {
       if (onStateChange) onStateChange("transcribing");
       try {
         const actualMime = recorder.mimeType || mimeType || "audio/webm";
-        const ext = actualMime.includes("mp4") ? "m4a" : actualMime.includes("ogg") ? "ogg" : "webm";
-        const blob = new Blob(chunks, { type: actualMime });
+        const rawBlob = new Blob(chunks, { type: actualMime });
+        let uploadBlob = rawBlob;
+        let filename = actualMime.includes("mp4") ? "speech.m4a" : actualMime.includes("ogg") ? "speech.ogg" : "speech.webm";
+        try {
+          const wavBlob = await convertBlobToWav16k(rawBlob);
+          if (wavBlob && wavBlob.size > 44) {
+            uploadBlob = wavBlob;
+            filename = "speech.wav";
+          }
+        } catch {
+          // 若极少数环境解码失败则回退原始录音格式
+        }
         const form = new FormData();
-        form.append("file", blob, `speech.${ext}`);
-        form.append("model", settings.aiSttModel || "whisper-1");
+        form.append("file", uploadBlob, filename);
+        form.append("model", settings.aiSttModel || "whisper-large-v3-turbo");
         form.append("language", "en");
 
         const endpoint = `${(settings.aiBaseUrl || "https://api.openai.com/v1").replace(
